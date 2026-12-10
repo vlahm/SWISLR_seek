@@ -121,3 +121,11 @@ docker compose start drupal
   - The previous file is at `/root/settings.php.pre-reverse-proxy-20261022`. To undo: copy it back, then rebuild and restart drupal.
   - If the compose network is ever moved outside 172.16.0.0/12, update the range.
   - Verified: redirects and RSS links use `https://`, the anon crawl is clean and the health check passes.
+- **2026-12-10: homepage map showed no data; pinned leaflet.markercluster.** The stories, publications and datasets layers stopped appearing on the homepage map. The server and the GeoJSON feeds were fine.
+  - Cause: `swislr_homepage.libraries.yml` loaded `leaflet.markercluster` from unpkg without a version. Version 2.0.0 (published 2026-11-25) ships `dist/leaflet.markercluster.js` as an ES module and drops `dist/MarkerCluster.css`, so the plain `<script>` include failed, `L.markerClusterGroup` was undefined and `map.js` stopped before adding the layers.
+  - The break dates from 2026-11-25, not from the server package update and reboot on 2026-12-10 when it was noticed. Browser caching of the old script probably hid it until then.
+  - Fix: pinned the script and both stylesheets to `leaflet.markercluster@1.5.3` (commit `fdb62af`).
+  - Deployed with a cut-down redeploy, because the change touches no config, schema or composer packages: `backup/backup_site.sh`, `git pull`, `docker compose build drupal`, `docker compose up -d drupal`, `drush updb` (no pending updates), `drush cr`. No maintenance mode and no `drush cim`.
+  - Bare `drush` in the prod container fails ("The Drush launcher could not find a local Drush"). Use `cd /opt/drupal && vendor/bin/drush`, as `scripts/healthcheck.sh` does.
+  - Lesson: pin a version on every CDN URL. Moving to 2.x needs the `dist/leaflet.markercluster-global.js` build or a module-based `map.js`, and a check of which stylesheets it still ships.
+  - Verified: the homepage references `@1.5.3`, the site returns 200, drush bootstraps, and the markers were confirmed back in a browser.
